@@ -4,6 +4,7 @@ import { BottomBar, Cursor, Flash, Hud, Labels, Leader, Letterbox, Slate, Subtit
 import { Sections } from './sections/Sections';
 import Plain from './plain/Plain';
 import { snapTo } from './nav';
+import { setSound } from './sound';
 import type { Quality } from './three/Scene';
 import { POSES, type View } from './scene/layout';
 
@@ -85,6 +86,11 @@ export default function App() {
   const plain = hash === '#plain' || hash.startsWith('#p-') || !webgl;
   useEffect(() => {
     document.documentElement.classList.toggle('is-plain', plain);
+    // the plain page has no sound button, so nothing may keep playing there
+    if (plain && useStore.getState().sound) {
+      setSound(false);
+      useStore.getState().set({ sound: false });
+    }
   }, [plain]);
   return plain ? <Plain webgl={webgl} /> : <Studio />;
 }

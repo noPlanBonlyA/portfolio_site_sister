@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { videoIsPlaying } from '../sound';
 
 /**
  * Adaptive video: plays an HLS stream (quality follows the connection), with an MP4 fallback.
@@ -42,5 +43,19 @@ export function StreamVideo({ hls, mp4, poster, title }: { hls: string; mp4: str
       destroy();
     };
   }, [hls, mp4]);
-  return <video ref={ref} poster={poster} controls playsInline preload="metadata" aria-label={title} />;
+  // leaving the section while the video plays: bring the background song back
+  useEffect(() => () => videoIsPlaying(false), []);
+  return (
+    <video
+      ref={ref}
+      poster={poster}
+      controls
+      playsInline
+      preload="metadata"
+      aria-label={title}
+      onPlay={() => videoIsPlaying(true)}
+      onPause={() => videoIsPlaying(false)}
+      onEnded={() => videoIsPlaying(false)}
+    />
+  );
 }

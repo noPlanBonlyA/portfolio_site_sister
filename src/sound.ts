@@ -1,4 +1,4 @@
-// WebAudio sound design: synthesized clap / footsteps / whoosh / room tone + two voice lines.
+// WebAudio sound design: background song + synthesized clap / footsteps / whoosh / room tone + two voice lines.
 // Nothing is created before the visitor turns sound on (a user gesture).
 
 type Kind = 'clap' | 'steps' | 'whoosh' | 'voice';
@@ -9,6 +9,29 @@ let ctx: AudioContext | null = null;
 let out: GainNode;
 let amb: GainNode;
 let on = false;
+
+// background song: a looping, streamed <audio> routed through a gain node (iOS ignores element volume)
+const MUSIC_LEVEL = 0.4;
+let song: HTMLAudioElement;
+let songGain: GainNode;
+let songTimer = 0;
+let videoPlaying = false;
+
+function updateMusic() {
+  if (!ctx) return;
+  window.clearTimeout(songTimer);
+  const play = on && !videoPlaying && !document.hidden;
+  songGain.gain.cancelScheduledValues(ctx.currentTime);
+  songGain.gain.setTargetAtTime(play ? MUSIC_LEVEL : 0, ctx.currentTime, play ? 0.8 : 0.12);
+  if (play) song.play().catch(() => {});
+  else songTimer = window.setTimeout(() => song.pause(), 600);
+}
+
+/** the song steps aside while a video with its own sound is playing */
+export function videoIsPlaying(v: boolean) {
+  videoPlaying = v;
+  updateMusic();
+}
 const buffers: Partial<Record<keyof typeof VOICES, AudioBuffer>> = {};
 
 function init() {
@@ -49,6 +72,14 @@ function init() {
   hum.connect(hg);
   hg.connect(amb);
   hum.start();
+
+  song = new Audio('/audio/music.mp3');
+  song.loop = true;
+  songGain = c.createGain();
+  songGain.gain.value = 0;
+  c.createMediaElementSource(song).connect(songGain);
+  songGain.connect(c.destination);
+  document.addEventListener('visibilitychange', updateMusic);
   return true;
 }
 
@@ -58,7 +89,8 @@ export function setSound(next: boolean): boolean | null {
   on = next;
   const c = ctx!;
   if (c.state === 'suspended') c.resume();
-  amb.gain.setTargetAtTime(on ? 0.22 : 0, c.currentTime, on ? 0.6 : 0.15);
+  amb.gain.setTargetAtTime(on ? 0.1 : 0, c.currentTime, on ? 0.6 : 0.15);
+  updateMusic();
   if (on) (Object.keys(VOICES) as (keyof typeof VOICES)[]).forEach(load);
   return on;
 }
@@ -163,6 +195,11 @@ export function sfx(kind: Kind, arg?: number | 'action' | 'cut') {
       s.buffer = b;
       s.connect(out);
       s.start();
+      // dip the song under the voice line
+      if (!videoPlaying) {
+        songGain.gain.setTargetAtTime(MUSIC_LEVEL * 0.3, c.currentTime, 0.1);
+        songGain.gain.setTargetAtTime(MUSIC_LEVEL, c.currentTime + b.duration, 0.5);
+      }
     });
   }
 }
